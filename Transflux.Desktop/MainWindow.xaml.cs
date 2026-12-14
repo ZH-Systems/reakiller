@@ -46,6 +46,21 @@ public partial class MainWindow : Window
         };
     }
 
+    private void CheckFfmpeg_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Transflux.Core.FfmpegInstallation.Verify();
+            FfmpegStatus.Text = "Ready: " + Transflux.Core.FfmpegInstallation.ExecutablePath;
+        }
+        catch (Exception ex) { FfmpegStatus.Text = ex.Message; }
+    }
+
+    private void FfmpegDownloads_Click(object sender, RoutedEventArgs e)
+    {
+        Process.Start(new ProcessStartInfo("https://ffmpeg.org/download.html") { UseShellExecute = true });
+    }
+
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e) =>
         await CheckUpdatesAsync(true);
 
@@ -411,6 +426,7 @@ public partial class MainWindow : Window
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
+        start.Environment["TRANSFLUX_ENABLE_SOF3_RECOVERY"] = EnableSof3Recovery.IsChecked == true ? "1" : "0";
         start.ArgumentList.Add("convert");
         start.ArgumentList.Add(source);
         if (SingleFileMode.IsChecked == true)
