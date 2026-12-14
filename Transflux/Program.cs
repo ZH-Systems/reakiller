@@ -250,6 +250,7 @@ public static class TransfluxCli
                     var sourceAccessedUtc = File.GetLastAccessTimeUtc(file);
 
                     using var pages = new MagickImageCollection();
+                    var recoveredTiff = false;
                     if (Path.GetExtension(file).Equals(".rvg", StringComparison.OrdinalIgnoreCase)
                         && ReadSignature(file) == "DICOM")
                     {
@@ -259,7 +260,7 @@ public static class TransfluxCli
                     }
                     else
                     {
-                        pages.Read(file, readSettings);
+                        recoveredTiff = TiffJpegRecovery.Read(pages, file, readSettings);
                     }
                     if (pages.Count == 0) throw new InvalidDataException("No image pages decoded.");
 
@@ -363,7 +364,7 @@ public static class TransfluxCli
                                     File.SetLastWriteTimeUtc(item.Output, sourceModifiedUtc);
                                     File.SetLastAccessTimeUtc(item.Output, sourceAccessedUtc);
                                 }
-                                if (options.InPlace)
+                                if (options.InPlace && !recoveredTiff)
                                     File.Delete(file);
                                 // Backup cleanup must not trigger rollback after the source was deleted.
                                 foreach (var backup in backups)
@@ -374,7 +375,7 @@ public static class TransfluxCli
                                 }
                                 foreach (var item in staged)
                                     Record(new Result(file, item.Output, "OK",
-                                        new FileInfo(item.Output).Length + " bytes"));
+                                        new FileInfo(item.Output).Length + " bytes" + (recoveredTiff ? "; recovered TIFF JPEG sampling metadata; source retained" : "")));
                             }
                             catch
                             {
