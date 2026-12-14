@@ -86,9 +86,12 @@ internal static class TiffJpegRecovery
         try { pages.Read(path, settings); return false; }
         catch (MagickCoderErrorException ex) when (
             ex.Message.Contains("Improper JPEG sampling factors 1,1", StringComparison.OrdinalIgnoreCase) &&
-            ex.Message.Contains("Apparently should be 2,2", StringComparison.OrdinalIgnoreCase))
+            ex.Message.Contains("Apparently should be 2,2", StringComparison.OrdinalIgnoreCase) ||
+            ex.Message.Contains("Unsupported JPEG process: SOF type 0xc3", StringComparison.OrdinalIgnoreCase))
         {
-            if (new FileInfo(path).Length > 128L * 1024 * 1024 || !TryRepair(File.ReadAllBytes(path), out var corrected)) throw;
+            if (LosslessTiffJpeg.TryRead(pages, path)) return true;
+            if (new FileInfo(path).Length > 128L * 1024 * 1024 || !TryRepair(File.ReadAllBytes(path), out var corrected))
+                throw new InvalidDataException("TIFF sampling recovery could not verify this layout. For SOF3 recovery, an approved decoder and explicit opt-in are required.", ex);
             pages.Clear();
             using var stream = new MemoryStream(corrected, writable: false);
             pages.Read(stream, settings);
