@@ -221,6 +221,14 @@
     <TextBox x:Name="BatchSizeInput" Text="500" Width="130" HorizontalAlignment="Left" Margin="0,0,0,8"/>
     <TextBlock Text="Number of files per isolated converter process. Smaller batches restart more often; larger batches may consume more native resources." TextWrapping="Wrap" Foreground="#6C7785"/>
     <TextBlock Text="Changes apply to the next conversion. Default: 500 files per batch." Margin="0,12,0,0" Foreground="#6C7785"/>
+    <TextBlock Text="Legacy TIFF recovery (experimental)" Style="{StaticResource FieldLabel}" Margin="0,20,0,8"/>
+    <CheckBox x:Name="EnableSof3Recovery" Content="Enable lossless JPEG TIFF recovery"/>
+    <TextBlock x:Name="FfmpegStatus" Text="Check for an approved FFmpeg installation." TextWrapping="Wrap" Margin="0,8,0,8"/>
+    <StackPanel Orientation="Horizontal">
+     <Button Content="Check FFmpeg" Click="CheckFfmpeg_Click" Margin="0,0,8,0"/>
+     <Button Content="FFmpeg downloads" Click="FfmpegDownloads_Click"/>
+    </StackPanel>
+    <TextBlock Text="Enable only after validating image fidelity. FFmpeg and its approved checksum must be installed in Program Files. Changes apply to the next conversion." TextWrapping="Wrap" Foreground="#6C7785" Margin="0,8,0,0"/>
    </StackPanel>
   </TabItem>
   </TabControl>
