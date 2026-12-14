@@ -83,10 +83,7 @@ internal static class LosslessTiffJpeg
         if (Environment.GetEnvironmentVariable("TRANSFLUX_ENABLE_SOF3_RECOVERY") != "1") return false;
         if (new FileInfo(path).Length > 128L * 1024 * 1024 ||
             !TryExtract(File.ReadAllBytes(path), out var jpeg, out int width, out int height)) return false;
-        string? exe = Environment.GetEnvironmentVariable("TRANSFLUX_FFMPEG_PATH");
-        string? hash = Environment.GetEnvironmentVariable("TRANSFLUX_FFMPEG_SHA256");
-        if (exe is null || !Path.IsPathFullyQualified(exe) || hash is null || hash.Length != 64 || !hash.All(Uri.IsHexDigit))
-            throw new InvalidDataException("SOF3 recovery requires an approved absolute FFmpeg path and SHA-256.");
+        var (exe, hash) = FfmpegInstallation.Resolve();
         using var executable = new FileStream(exe, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (!Convert.ToHexString(SHA256.HashData(executable)).Equals(hash, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("SOF3 recovery decoder hash mismatch.");
