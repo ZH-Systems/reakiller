@@ -39,7 +39,7 @@ public static class ImageInputFormats
     {
         Span<byte> buffer = stackalloc byte[132];
         using var input = File.OpenRead(path);
-        var count = input.ReadAtLeast(buffer, buffer.Length, throwIfEndOfStream: false);
+        var count = input.ReadAtLeast(buffer, buffer.Length, false);
         if (count >= 3 && buffer[0] == 0xFF && buffer[1] == 0xD8 && buffer[2] == 0xFF)
             return "JPEG";
         if (count >= 4 &&
