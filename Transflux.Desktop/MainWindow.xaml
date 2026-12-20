@@ -77,8 +77,8 @@
       <TextBlock Text="File extension filters (optional)" Style="{StaticResource FieldLabel}" Margin="0,15,0,6"/>
       <Grid>
        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-       <StackPanel Grid.Column="0"><TextBlock Text="Only these types" FontSize="11" Foreground="{StaticResource Muted}"/><TextBox x:Name="IncludeExtensions" ToolTip="Comma-separated extensions, e.g. bmp,tif,dic. Blank means all supported."/></StackPanel>
-       <StackPanel Grid.Column="2"><TextBlock Text="Ignore these types" FontSize="11" Foreground="{StaticResource Muted}"/><TextBox x:Name="ExcludeExtensions" ToolTip="Comma-separated extensions, e.g. jpg,png. Exclusions take precedence."/></StackPanel>
+       <StackPanel Grid.Column="0"><TextBlock Text="Only these types" FontSize="11" Foreground="{StaticResource Muted}"/><TextBox x:Name="IncludeExtensions" ToolTip="Comma-separated extensions, e.g. bmp,tif,dic,extensionless. Blank means all supported."/></StackPanel>
+       <StackPanel Grid.Column="2"><TextBlock Text="Ignore these types" FontSize="11" Foreground="{StaticResource Muted}"/><TextBox x:Name="ExcludeExtensions" ToolTip="Comma-separated extensions, e.g. jpg,png,extensionless. Exclusions take precedence."/></StackPanel>
       </Grid>
       <TextBlock Text="Destination" Style="{StaticResource FieldLabel}" Margin="0,19,0,6" ToolTip="Choose a separate output directory."/>
       <Grid>
@@ -95,7 +95,7 @@
       <TextBox x:Name="NamePattern" Text="{}{name}_{ext}" TextChanged="NamePattern_Changed"
        ToolTip="Supported placeholders: {name}, {ext}, {index}, {date}."/>
       <TextBlock Text="Tokens: {name} · {ext} · {index} · {date}" FontSize="11" Foreground="{StaticResource Muted}" Margin="0,7,0,0"
-       ToolTip="Name is original stem; ext is original extension; index is five-digit sequence; date is modified date."/>
+       ToolTip="Name is original stem; ext is original extension or extensionless; index is five-digit sequence; date is modified date."/>
       <TextBlock x:Name="NamePreview" Text="Example: I11624_img.png" FontSize="11" Foreground="#237653" Margin="0,5,0,0"/>
       <Border Height="1" Background="#E4E8EE" Margin="0,23,0,20"/>
       <TextBlock Text="Output format" Style="{StaticResource FieldLabel}" Margin="0,0,0,7"/>

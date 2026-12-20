@@ -82,6 +82,16 @@ The desktop now displays a native WPF progress bar and a live, scrolling results
 
 The Windows build and new preview UI still require an end-to-end smoke test; the prior working CLI remains accessible.
 
+## Images without filename extensions
+
+Hash-named exports and other extensionless files are accepted in folder scans, individual selection, drag and drop, preview, and CLI conversion when their header identifies a JPEG, PNG, classic TIFF (either byte order), or BMP. Transflux selects the corresponding decoder without renaming the input. Unknown extensionless files are ignored in folder scans and rejected as explicit CLI inputs. The header is not a guarantee of validity; decoding and output verification are still required. Other unsupported filename extensions remain excluded.
+
+Use `--include-ext extensionless` to select only these files, or `--exclude-ext extensionless` to omit them. Filters refer to the filename extension, not the detected raster format. The default filename pattern produces `<original-name>_extensionless.png`; use `--name-pattern "{name}"` to retain the original hash and append only the selected output extension. Originals remain unchanged by default. Safe same-format optimization still requires a .png filename.
+
+```powershell
+Transflux.exe convert "D:\Images" --output "D:\Converted" --recursive --include-ext extensionless --name-pattern "{name}"
+```
+
 ## Output filename patterns
 
 The desktop UI has an **Output file naming** field with a live example, and patterns are included in saved JSON presets. The CLI accepts `--name-pattern`.
@@ -89,7 +99,7 @@ The desktop UI has an **Output file naming** field with a live example, and patt
 | Token | Meaning |
 | --- | --- |
 | `{name}` | Original filename without extension |
-| `{ext}` | Original extension (without dot) |
+| `{ext}` | Original extension (without dot), or `extensionless` |
 | `{index}` | Sequential five-digit number, ordered by source path |
 | `{date}` | Source file last-modified date formatted yyyyMMdd |
 
