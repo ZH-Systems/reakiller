@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Transflux.Core;
 using System.Collections.ObjectModel;
 using System.Windows.Media;
 using System.Text.Json;
@@ -29,9 +30,6 @@ public partial class MainWindow : Window
     private string? _lastReport;
     private string? _selectionListFile;
     private readonly List<string> _selectedFiles = new();
-    private static readonly HashSet<string> Extensions = new(StringComparer.OrdinalIgnoreCase)
-    { ".img", ".rvg", ".dcm", ".dic", ".dicom", ".jpg", ".jpeg", ".png", ".bmp", ".pcx", ".cmp", ".tif", ".tiff" };
-
     public MainWindow()
     {
         InitializeComponent();
@@ -119,11 +117,11 @@ public partial class MainWindow : Window
             {
                 Title = "Select images to convert",
                 Multiselect = true,
-                Filter = "Supported images|*.img;*.rvg;*.dcm;*.dic;*.dicom;*.jpg;*.jpeg;*.tif;*.tiff|All files|*.*"
+                Filter = ImageInputFormats.PickerFilter
             };
             if (picker.ShowDialog() != true) return;
             _selectedFiles.Clear();
-            _selectedFiles.AddRange(picker.FileNames.Where(path => Extensions.Contains(Path.GetExtension(path))));
+            _selectedFiles.AddRange(picker.FileNames.Where(path => ImageInputFormats.IsSupported(path)));
             SourcePath.Text = _selectedFiles.Count == 1 ? _selectedFiles[0] : $"{_selectedFiles.Count} files selected";
             FileCountText.Text = $"{_selectedFiles.Count:N0} selected image(s)";
             return;
@@ -207,10 +205,10 @@ public partial class MainWindow : Window
         try
         {
             var count = await Task.Run(() => File.Exists(source)
-                ? (Extensions.Contains(Path.GetExtension(source)) ? 1 : 0)
+                ? (ImageInputFormats.IsSupported(source) ? 1 : 0)
                 : Directory.EnumerateFiles(source, "*",
                     recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly)
-                    .Count(f => Extensions.Contains(Path.GetExtension(f))));
+                    .Count(f => ImageInputFormats.IsSupported(f)));
             FileCountText.Text = $"{count:N0} supported image(s)";
         }
         catch (Exception ex)
@@ -355,7 +353,7 @@ public partial class MainWindow : Window
         if (_running) return;
         var source = SingleFileMode.IsChecked == true ? _selectedFiles.FirstOrDefault() ?? "" : SourcePath.Text.Trim().Trim('"');
         if (SingleFileMode.IsChecked == true && (_selectedFiles.Count == 0 ||
-            _selectedFiles.Any(path => !File.Exists(path) || !Extensions.Contains(Path.GetExtension(path)))))
+            _selectedFiles.Any(path => !File.Exists(path) || !ImageInputFormats.IsSupported(path))))
         {
             MessageBox.Show("Select one or more existing supported images.", "Invalid selection");
             return;
@@ -625,7 +623,7 @@ public partial class MainWindow : Window
             if (SingleFileMode.IsChecked == true)
             {
                 _selectedFiles.Clear();
-                _selectedFiles.AddRange(paths.Where(path => File.Exists(path) && Extensions.Contains(Path.GetExtension(path))).Distinct(StringComparer.OrdinalIgnoreCase));
+                _selectedFiles.AddRange(paths.Where(path => File.Exists(path) && ImageInputFormats.IsSupported(path)).Distinct(StringComparer.OrdinalIgnoreCase));
                 SourcePath.Text = _selectedFiles.Count == 1 ? _selectedFiles[0] : $"{_selectedFiles.Count} files selected";
                 FileCountText.Text = $"{_selectedFiles.Count:N0} selected image(s)";
             }
@@ -701,7 +699,7 @@ public partial class MainWindow : Window
             {
                 source = Directory.EnumerateFiles(source, "*", Recursive.IsChecked == true
                         ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly)
-                    .FirstOrDefault(path => Extensions.Contains(Path.GetExtension(path))) ?? "";
+                    .FirstOrDefault(path => ImageInputFormats.IsSupported(path)) ?? "";
             }
             catch (Exception ex) { MessageBox.Show(ex.Message, "Preview error"); return; }
         }

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using ImageMagick;
+using Transflux.Core;
 using FellowOakDicom;
 using FellowOakDicom.Imaging.Codec;
 using FellowOakDicom.Imaging.NativeCodec;
@@ -22,11 +23,6 @@ public static class TransfluxCli
             .Build();
         return true;
     });
-
-    private static readonly HashSet<string> Supported = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".img", ".rvg", ".dcm", ".dic", ".dicom", ".jpg", ".jpeg", ".png", ".bmp", ".cmp", ".pcx", ".tif", ".tiff"
-    };
 
     private sealed record Options(
         string Source, string Destination, bool Recursive, int Threads,
@@ -91,26 +87,26 @@ public static class TransfluxCli
             : Directory.EnumerateFiles(
                 sourceRoot, "*",
                 options.Recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly)
-                .Where(p => Supported.Contains(Path.GetExtension(p)))
+                .Where(p => ImageInputFormats.IsSupported(p))
                 .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
 
-        if (options.FilesFrom is not null && (inputFiles.Length == 0 || inputFiles.Any(path => !File.Exists(path) || !Supported.Contains(Path.GetExtension(path)))))
+        if (options.FilesFrom is not null && (inputFiles.Length == 0 || inputFiles.Any(path => !File.Exists(path) || !ImageInputFormats.IsSupported(path))))
         {
             Console.Error.WriteLine("File selection contains missing or unsupported images.");
             return 2;
         }
 
-        if (options.FilesFrom is null && sourceIsFile && !Supported.Contains(Path.GetExtension(options.Source)))
+        if (options.FilesFrom is null && sourceIsFile && !ImageInputFormats.IsSupported(options.Source))
         {
-            Console.Error.WriteLine("Unsupported extension: " + Path.GetExtension(options.Source));
+            Console.Error.WriteLine("Unsupported image extension or missing recognized image signature: " + options.Source);
             return 2;
         }
 
         // Filter before name collision checks or decoding; explicit file selections are filtered too.
         inputFiles = inputFiles.Where(path =>
         {
-            var extension = Path.GetExtension(path).ToLowerInvariant();
+            var extension = ImageInputFormats.SelectionExtension(path);
             return (options.IncludeExtensions.Length == 0 || options.IncludeExtensions.Contains(extension))
                 && !options.ExcludeExtensions.Contains(extension);
         }).ToArray();
@@ -194,8 +190,6 @@ public static class TransfluxCli
                         return;
                     }
                     // Include the original extension to avoid collisions such as image.jpg and image.tif.
-                    var stem = Path.GetFileNameWithoutExtension(file);
-                    var extensionTag = Path.GetExtension(file).TrimStart('.').ToLowerInvariant();
                     var outputStem = outputNames[file];
                     if (options.DryRun)
                     {
@@ -206,9 +200,12 @@ public static class TransfluxCli
 
                     Directory.CreateDirectory(destinationSubfolder);
                     var readSettings = new MagickReadSettings();
-                    if (Path.GetExtension(file).Equals(".img", StringComparison.OrdinalIgnoreCase) || Path.GetExtension(file).Equals(".cmp", StringComparison.OrdinalIgnoreCase) || Path.GetExtension(file).Equals(".rvg", StringComparison.OrdinalIgnoreCase))
+                    if (Path.GetExtension(file).Equals(".img", StringComparison.OrdinalIgnoreCase) || Path.GetExtension(file).Equals(".cmp", StringComparison.OrdinalIgnoreCase) || Path.GetExtension(file).Equals(".rvg", StringComparison.OrdinalIgnoreCase)
+                        || !Path.HasExtension(file))
                     {
-                        var signature = ReadSignature(file);
+                        var signature = ImageInputFormats.ReadSignature(file);
+                        if (!Path.HasExtension(file) && !ImageInputFormats.IsExtensionlessSignature(signature))
+                            throw new NotSupportedException("Unrecognized or unsupported extensionless image signature.");
                         if (signature == "JPEG")
                             readSettings.Format = MagickFormat.Jpeg;
                         else if (signature == "TIFF")
@@ -231,10 +228,10 @@ public static class TransfluxCli
                         || Path.GetExtension(file).Equals(".dic", StringComparison.OrdinalIgnoreCase)
                         || Path.GetExtension(file).Equals(".dicom", StringComparison.OrdinalIgnoreCase)
                         || (Path.GetExtension(file).Equals(".rvg", StringComparison.OrdinalIgnoreCase)
-                            && ReadSignature(file) == "DICOM")
+                            && ImageInputFormats.ReadSignature(file) == "DICOM")
                         || (Path.GetExtension(file).Equals(".img", StringComparison.OrdinalIgnoreCase)
-                            && ReadSignature(file) == "DICOM") || (Path.GetExtension(file).Equals(".cmp", StringComparison.OrdinalIgnoreCase)
-                            && ReadSignature(file) == "DICOM"))
+                            && ImageInputFormats.ReadSignature(file) == "DICOM") || (Path.GetExtension(file).Equals(".cmp", StringComparison.OrdinalIgnoreCase)
+                            && ImageInputFormats.ReadSignature(file) == "DICOM"))
                     {
                         // Confirm this is a valid DICOM dataset before attempting PNG rendering.
                         // ImageMagick performs display rendering; clinically accurate VOI handling
@@ -252,7 +249,7 @@ public static class TransfluxCli
                     using var pages = new MagickImageCollection();
                     var recoveredTiff = false;
                     if (Path.GetExtension(file).Equals(".rvg", StringComparison.OrdinalIgnoreCase)
-                        && ReadSignature(file) == "DICOM")
+                        && ImageInputFormats.ReadSignature(file) == "DICOM")
                     {
                         // Decode pixels with fo-dicom, not ImageMagick's DICOM parser.
                         // The latter rejects some valid Carestream 12-bit lossless images.
@@ -641,7 +638,7 @@ public static class TransfluxCli
         Console.WriteLine("========================================");
         Console.WriteLine("       Transflux Image Converter");
         Console.WriteLine("========================================");
-        Console.WriteLine("Supported: IMG, DCM, DICOM, JPG, JPEG, TIF, TIFF");
+        Console.WriteLine("Supported: IMG, DCM, DICOM, JPG, JPEG, TIF, TIFF, PNG, BMP and extensionless JPEG/PNG/TIFF/BMP");
         Console.WriteLine();
 
         static string Ask(string prompt)
@@ -849,25 +846,6 @@ public static class TransfluxCli
         return (low, high);
     }
 
-    private static string ReadSignature(string path)
-    {
-        Span<byte> buffer = stackalloc byte[132];
-        using var input = File.OpenRead(path);
-        var count = input.Read(buffer);
-        if (count >= 3 && buffer[0] == 0xFF && buffer[1] == 0xD8 && buffer[2] == 0xFF)
-            return "JPEG";
-        if (count >= 4 &&
-            ((buffer[0] == 0x49 && buffer[1] == 0x49 && buffer[2] == 0x2A && buffer[3] == 0x00) ||
-             (buffer[0] == 0x4D && buffer[1] == 0x4D && buffer[2] == 0x00 && buffer[3] == 0x2A)))
-            return "TIFF";
-        if (count >= 8 && buffer[0] == 137 && buffer[1] == 80 && buffer[2] == 78 && buffer[3] == 71) return "PNG";
-        if (count >= 2 && buffer[0] == 0x42 && buffer[1] == 0x4D) return "BMP";
-        if (count >= 132 && buffer[128] == (byte)'D' && buffer[129] == (byte)'I'
-            && buffer[130] == (byte)'C' && buffer[131] == (byte)'M')
-            return "DICOM";
-        return "UNKNOWN";
-    }
-
     private static Options Parse(string[] args)
     {
         var offset = args[0].Equals("convert", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
@@ -976,7 +954,7 @@ public static class TransfluxCli
     private static string ResolveName(string pattern, string file, int index)
     {
         var name = Path.GetFileNameWithoutExtension(file);
-        var ext = Path.GetExtension(file).TrimStart('.').ToLowerInvariant();
+        var ext = ImageInputFormats.SelectionExtension(file).TrimStart('.');
         var date = File.GetLastWriteTime(file).ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         var output = System.Text.RegularExpressions.Regex.Replace(pattern, @"\{(name|ext|index|date)\}",
             match => match.Groups[1].Value.ToLowerInvariant() switch
@@ -1002,8 +980,8 @@ public static class TransfluxCli
     {
         var extensions = value.Split([',', ';'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .Select(e => "." + e.TrimStart('.').ToLowerInvariant()).Distinct().ToArray();
-        if (extensions.Length == 0 || extensions.Any(e => !Supported.Contains(e)))
-            throw new ArgumentException("Extension filters must contain supported extensions (for example bmp,tif,dic).");
+        if (extensions.Length == 0 || extensions.Any(e => !ImageInputFormats.IsFilterExtension(e)))
+            throw new ArgumentException("Extension filters must contain supported extensions (for example bmp,tif,dic,extensionless).");
         return extensions;
     }
 
@@ -1018,12 +996,12 @@ public static class TransfluxCli
     private static void PrintUsage()
     {
         Console.WriteLine("""
-            Transflux: IMG, DICOM, JPEG, TIFF to PNG.
+            Transflux: IMG, DICOM, JPEG, TIFF and extensionless raster images to PNG/JPG.
             Usage:
               Transflux.exe convert <file-or-directory> --output <directory> [options]
               Transflux.exe xml-to-csv <file-or-directory> --output <directory> [options]
               Transflux.exe pdf-to-csv <file-or-directory> --output <directory> [options]
-            Options:\n              --include-ext bmp,tif   Only convert these source extensions\n              --exclude-ext jpg,png   Skip these source extensions
+            Options:\n              --include-ext bmp,tif   Only convert these source extensions (extensionless for files without extensions)\n              --exclude-ext jpg,png   Skip these source extensions
               --format png|jpg        Output format (default png)\n              --optimize-in-place     Conservative same-format optimization (PNG only)\n              --in-place              Write converted image beside source, then delete converted source
               --recursive, -r         Traverse subdirectories
               --threads <n>          Maximum concurrent conversion workers
